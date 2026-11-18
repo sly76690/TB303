@@ -111,7 +111,7 @@ public:
   auto toggle=[&](const char* id,const char* name,bool initial){keep(std::make_unique<AudioParameterBool>(ParameterID{id,1},label(id,name),initial));};
   choice("wave","Waveform",{"SAW","SQUARE"});
   keep(std::make_unique<AudioParameterFloat>(ParameterID{"tune",1},label("tune","Tune (semitones)"),NormalisableRange<float>(-12.f,12.f,.01f),0.f,
-   AudioParameterFloatAttributes().withStringFromValueFunction([](float v,int){return (v>=0?"+":"")+String(v,2)+" st";})));
+   AudioParameterFloatAttributes().withStringFromValueFunction([](float v,int){if(std::abs(v)<.005f)v=0;return (v>=0?"+":"")+String(v,2)+" st";})));
   add("cutoff","Cutoff (Hz)",40,6000,400,1.f,true);add("resonance","Resonance",0,1,.55f);add("envMod","Env mod",0,1,.5f);
   add("decay","Decay (s)",.2f,2.5f,.6f,.5f);add("accent","Accent",0,1,.55f);add("slideTime","Slide time (s)",.02f,.4f,.06f,.5f);
   add("ampDecay","VCA decay (s)",.2f,8,3,.45f);choice("driveMode","Drive mode",{"OVERDRIVE","DISTORTION"});add("drive","Drive",0,1,0);add("driveTone","Drive tone",0,1,.55f);add("gain","Output",0,1,.7f);
