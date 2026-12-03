@@ -10,6 +10,7 @@ using namespace juce;
 #include "CharacterDelay.h"
 #include "ForceTouch.h"
 #include "AcidVoice.h"
+#include "SFMidi.h"
 #include "Pattern.h"
 
 // OXIDE: a monophonic acid synthesizer. One voice (AcidVoice.h), played from the keys: a note pressed while another is
@@ -177,6 +178,11 @@ public:
    if(learning.load()&&lastTouched.load()>=0){const int target=lastTouched.load();forget(target);ccTarget[size_t(cc)].store(target);learning.store(false);}
    const int target=ccTarget[size_t(cc)].load();if(isPositiveAndBelow(target,getParameters().size()))getParameters()[target]->setValueNotifyingHost(float(message.getControllerValue())/127.f);
   }
+  // CAPTURE (.MID of what was played): the keys as played (not the pattern's notes), on the host's beats.
+  {double tempo=value("tempo");std::optional<double> beat;
+   if(auto* playHead=getPlayHead())if(auto position=playHead->getPosition()){if(auto hostBpm=position->getBpm())tempo=*hostBpm;
+    if(position->getIsPlaying())if(auto ppq=position->getPpqPosition())beat=*ppq+outBase*jlimit(20.,300.,tempo)/(60.*sampleRate);}
+   capture.beginBlock(beat,tempo,sampleRate,buffer.getNumSamples());capture.add(midi);}
   oxide::Settings s;s.wave=int(value("wave"));s.tune=value("tune");s.cutoff=value("cutoff");s.resonance=value("resonance");s.envMod=value("envMod");
   s.decay=value("decay");s.accent=value("accent");s.slideTime=value("slideTime");s.ampDecay=value("ampDecay");
   // The voice, sample-accurately between MIDI events, at twice the rate.
@@ -258,6 +264,7 @@ public:
    if(!found){ValueTree child("PARAM");child.setProperty("id",parameter->paramID,nullptr);child.setProperty("value",parameter->convertFrom0to1(parameter->getDefaultValue()),nullptr);restored.addChild(child,-1,nullptr);}}
   state.replaceState(restored);modified.store(bool(restored.getProperty("modified",false)));}
  public: std::atomic<int> screenPitch{-1};
+ public: sfmidi::PlayCapture capture; // .MID of what was played (the panel's CAPTURE key)
  public: std::atomic<int> screenPressure{-1}; // the panel keyboard's trackpad force (not used by this instrument's sound)
 private:
  float value(const char* id) const {return state.getRawParameterValue(id)->load();}

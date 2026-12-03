@@ -423,19 +423,6 @@ private:
 };
 
 #include "PatternEditor.h"
-// .MID: the pattern as a MIDI file. Dragged out (to SlyDAW, Ableton, the Finder): the file goes with the mouse.
-// Clicked: written on the Desktop and shown in the Finder.
-class MidiFileButton : public TextButton {
-public:
- std::function<File()> write; // writes the file, returns it (or File() when it could not)
- void mouseDrag(const MouseEvent& e) override {
-  if(dragging||e.getDistanceFromDragStart()<6||!write){TextButton::mouseDrag(e);return;}
-  dragging=true;setState(buttonNormal);if(const auto f=write();f.existsAsFile())DragAndDropContainer::performExternalDragDropOfFiles({f.getFullPathName()},false,this);
- }
- void mouseUp(const MouseEvent& e) override {const bool dragged=dragging;dragging=false;if(dragged){setState(buttonNormal);return;}TextButton::mouseUp(e);}
-private:
- bool dragging=false;
-};
 class Editor : public AudioProcessorEditor, private Timer {
  using APVTS = AudioProcessorValueTreeState;
  enum { designW = 1600, designH = 1000, left = 32, contentW = 1536, gap = 12 };
@@ -694,22 +681,24 @@ private:
   tool(leftKey,"<",cells[6]);leftKey.onClick=[this]{orbit.editPattern([](oxide::Pattern& p){p.rotate(true);});};
   tool(rightKey,">",cells[7]);rightKey.onClick=[this]{orbit.editPattern([](oxide::Pattern& p){p.rotate(false);});};
   tool(midiKey,".MID",cells[8]);midiKey.setTooltip("Le motif en fichier MIDI : glisser vers SlyDAW / Ableton, ou clic = sur le Bureau");
-  midiKey.write=[this]{return writePatternFile(File::getSpecialLocation(File::tempDirectory).getChildFile("Oxide"));};
-  midiKey.onClick=[this]{if(const auto f=writePatternFile(File::getSpecialLocation(File::userDesktopDirectory));f.existsAsFile())f.revealToUser();};
+  midiKey.make=[this]{return orbit.currentPattern().toMidi(0,patternName(),tempoNow());}; // dragged: to the DAW; clicked: on the Desktop
+  midiKey.fileName=[this]{return patternName();};
   caption({},cells[9].withTrimmedTop(26).withHeight(40),-1,12.f,led);seqInfo=labels.getLast();seqInfo->setFont(mono(12.f));seqInfo->getProperties().set("live",true);
  }
- File writePatternFile(const File& folder){
-  const auto p=orbit.currentPattern();const int index=orbit.patternIndex();
-  const String name="Oxide pattern "+String(index+1);folder.createDirectory();auto f=folder.getChildFile(name+".mid");f.deleteFile();
-  FileOutputStream out(f);if(!out.openedOk())return {};
-  if(!p.toMidi(0,name,tempoNow()).writeTo(out,1))return {};out.flush();return f;
- }
+ String patternName(){return "Oxide pattern "+String(orbit.patternIndex()+1);}
  double tempoNow(){for(auto* b:orbit.getParameters())if(auto* r=dynamic_cast<RangedAudioParameter*>(b))if(r->paramID=="tempo")return double(r->convertFrom0to1(r->getValue()));return 120.0;}
  void buildKeyboard() {
   using namespace orbitui;
   addButton(octDown, "OCT -", {left + 96, keysY + 64, 68, 28}, neutral, 0); addButton(octUp, "OCT +", {left + 96, keysY + 36, 68, 28}, neutral, 0);
   for(auto* key:{&octDown,&octUp}){key->getProperties().remove("cream");key->getProperties().set("fontSize",11.f);} // playing keys: our dark caps with the light bar
   octDown.onClick = [this] { octave = jmax(0, octave - 1); updateKeyboard(); }; octUp.onClick = [this] { octave = jmin(4, octave + 1); updateKeyboard(); };
+  // CAPTURE .MID: what was just played on the keys (always kept, nothing to arm), from the last silence of 4 s:
+  // dragged to the DAW it lands as a clip (on its bar when the DAW was playing), clicked it goes on the Desktop.
+  caption("CAPTURE",{left+10,keysY+9,80,16},-1,12); labels.getLast()->setFont(orbitui::legend(10.5f));
+  addButton(captureKey, ".MID", {left + 96, keysY + 4, 68, 26}, neutral, 0); captureKey.getProperties().remove("cream"); captureKey.getProperties().set("fontSize", 11.f);
+  captureKey.setTooltip("Ce que tu viens de jouer (depuis le dernier silence de 4 s) en fichier MIDI : glisser vers SlyDAW / Ableton, ou clic = sur le Bureau");
+  captureKey.make = [this] { return orbit.capture.lastTake("Oxide take").file; };
+  captureKey.fileName = [] { return "Oxide take " + Time::getCurrentTime().formatted("%H-%M-%S"); };
   caption("PITCH",{left+10,keysY+33,62,16},-1,12); labels.getLast()->setFont(orbitui::legend(10.5f));
   pitchWheel.setName("Pitch bend");pitchWheel.getProperties().set("pitchWheel",true);
   pitchWheel.setSliderStyle(Slider::LinearVertical);pitchWheel.setTextBoxStyle(Slider::NoTextBox,false,0,0);pitchWheel.setRange(-8192,8191,1);pitchWheel.setValue(0,dontSendNotification);
@@ -909,7 +898,8 @@ private:
  struct Sync { std::unique_ptr<SyncKey> key; std::unique_ptr<SyncKnob> knob; Slider* free = nullptr; Label* value = nullptr; const char* id = ""; bool wasSynced = true; };
  OwnedArray<Sync> syncs;
  OwnedArray<TextButton> bankButtons, patchButtons;
- Slider pitchWheel; ComboBox presets; TextButton saveButton, loadButton, octDown, octUp, midiButton, accentLamp, slideLamp, writeKey, randomKey, clearKey, leftKey, rightKey; MidiFileButton midiKey;
+ sfmidi::DragOutButton captureKey; TooltipWindow tooltips { this, 700 };
+ Slider pitchWheel; ComboBox presets; TextButton saveButton, loadButton, octDown, octUp, midiButton, accentLamp, slideLamp, writeKey, randomKey, clearKey, leftKey, rightKey; sfmidi::DragOutButton midiKey;
  PatternGrid grid{orbit}; std::unique_ptr<PatternKeys> patternKeys; Label* seqInfo = nullptr; Random random; void* forceMonitor = nullptr; int sentPressure = 0;
  StringArray userNames, soundNames; String displayLine; Colour sectionColour{orbitui::neutral};
  int page = 0, octave = 2, shownBank = 0, lastProgram = -1;

@@ -4,6 +4,7 @@
 #include "../Source/PresetStorage.h"
 #include "../Source/AcidVoice.h"
 #include "../Source/Pattern.h"
+#include "SFMidiTests.h"
 juce::AudioProcessor* JUCE_CALLTYPE createPluginFilter();
 static juce::AudioProcessorParameter* parameterOf(juce::AudioProcessor& p,const char* id){for(auto* b:p.getParameters())if(auto* r=dynamic_cast<juce::RangedAudioParameter*>(b))if(r->paramID==id)return b;return nullptr;}
 static void setValue(juce::AudioProcessor& p,const char* id,float v){if(auto* r=dynamic_cast<juce::RangedAudioParameter*>(parameterOf(p,id)))r->setValueNotifyingHost(r->convertTo0to1(v));}
@@ -14,6 +15,7 @@ static void setValue(juce::AudioProcessor& p,const char* id,float v){if(auto* r=
 // OXIDE smoke tests: the voice, the plugin around it, its state, the panel and the shipped sounds.
 int main() {
  juce::ScopedJuceInitialiser_GUI gui;
+ if (!sfmidiTests()) return 110;
  if (!acidVoiceTests()) return 101;
  if (!sequencerTests()) return 102;
  if (!driveTests()) return 103;
